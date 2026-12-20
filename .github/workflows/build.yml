@@ -1,0 +1,26 @@
+name: Build exe
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install mss numpy pydirectinput keyboard pyinstaller
+      - run: pyinstaller --onefile --uac-admin --name rhythm_bot rhythm_bot.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rhythm_bot
+          path: dist/rhythm_bot.exe
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v${{ github.run_number }}" dist/rhythm_bot.exe --title "rhythm_bot.exe" --notes "Windows build"
