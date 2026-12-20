@@ -16,7 +16,7 @@ LANE_X  = [0.4219, 0.4740, 0.5260, 0.5781]   # centre of each key column (fracti
 KEY_Y   = 0.924                              # y of the key row (fraction of height)
 SENSE_Y = 0.835                              # y where a falling note is spotted (above the keys)
 FALL_PX = 0.592                              # note fall speed, fraction of screen height per second (~640px @1080p)
-TUNE    = 0.105                              # extra seconds before pressing so the note is ON the key. Pressing EARLY -> raise it, LATE -> lower it (try steps of 0.02)
+TUNE    = 0.130                              # extra seconds before pressing so the note is ON the key. Pressing EARLY -> raise it, LATE -> lower it (try steps of 0.02)
 PATCH   = 0.010                              # half-size of sampled square (fraction of height)
 THRESH  = 18                                 # colour change needed to count as a note; lower = more sensitive
 COOLDOWN = 0.11                              # min seconds between presses on the same lane
