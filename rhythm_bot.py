@@ -7,8 +7,69 @@ Run this script as Administrator if the keys don't reach the game.
 """
 import time, sys, threading
 import numpy as np, mss, keyboard, pydirectinput
+import os, json, time as _time, base64, hashlib, ctypes
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from cryptography.exceptions import InvalidSignature
 
 pydirectinput.PAUSE = 0
+
+
+# ---------------- LICENSE (HWID locked, signed offline) ----------------
+PUBLIC_KEY = "A7oK7yg4PJ1QEN9QQeupio_-eZ5-dDfHgcr8FwM2YqU="
+LICENSE_FILE = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "rhythm_bot", "license.key")
+
+def _b64d(s):
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+def get_hwid():
+    parts = []
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Cryptography", 0,
+                           winreg.KEY_READ | winreg.KEY_WOW64_64KEY)
+        parts.append(winreg.QueryValueEx(k, "MachineGuid")[0])
+        serial = ctypes.c_uint32(0)
+        ctypes.windll.kernel32.GetVolumeInformationW(ctypes.c_wchar_p("C:\\"), None, 0, ctypes.byref(serial), None, None, None, 0)
+        parts.append(str(serial.value))
+    except Exception:
+        try: parts.append(open("/etc/machine-id").read().strip())      # non-Windows fallback (testing)
+        except Exception: parts.append("unknown")
+    h = hashlib.sha256("|".join(parts).encode()).hexdigest().upper()[:20]
+    return "-".join(h[i:i + 5] for i in range(0, 20, 5))
+
+def check_license(key, hwid):
+    """returns (ok, message)"""
+    try:
+        payload_b64, sig_b64 = key.strip().split(".")
+        Ed25519PublicKey.from_public_bytes(_b64d(PUBLIC_KEY)).verify(_b64d(sig_b64), payload_b64.encode())
+        data = json.loads(_b64d(payload_b64))
+    except (InvalidSignature, ValueError, Exception):
+        return False, "Invalid license key."
+    if data.get("hwid") != hwid:
+        return False, "This license belongs to a different PC."
+    exp = data.get("exp", 0)
+    if exp and _time.time() > exp:
+        return False, "License expired."
+    return True, "License OK" + (" (expires %s)" % _time.strftime("%Y-%m-%d", _time.localtime(exp)) if exp else " (lifetime)")
+
+def require_license():
+    hwid = get_hwid()
+    try: saved = open(LICENSE_FILE).read().strip()
+    except Exception: saved = ""
+    if saved:
+        ok, msg = check_license(saved, hwid)
+        if ok: print(msg); return
+        print(msg)
+    print("\nYour HWID:  %s\nSend this HWID to the seller to get your license." % hwid)
+    while True:
+        key = input("\nPaste license key: ").strip()
+        ok, msg = check_license(key, hwid)
+        print(msg)
+        if ok:
+            os.makedirs(os.path.dirname(LICENSE_FILE), exist_ok=True)
+            open(LICENSE_FILE, "w").write(key)
+            return
+# -----------------------------------------------------------------------
 
 # ---------------- CONFIG (all positions are fractions of the screen, so any resolution works) ----------------
 LANES   = ["w", "a", "s", "d"]
@@ -61,6 +122,7 @@ def grab_regions(sct, mon):
     return row, [(b["left"] - left, b["width"]) for b in boxes]
 
 def main():
+    require_license()
     running = False; debug = False; quit_ = False
     def tog():
         nonlocal running; running = not running; print("RUNNING" if running else "PAUSED")
